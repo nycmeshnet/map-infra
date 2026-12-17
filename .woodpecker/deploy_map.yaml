@@ -1,0 +1,40 @@
+when:
+  - event: push
+    branch: [main, wdn/prod3]
+  - event: manual
+    branch: [main, wdn/prod3]
+
+matrix:
+  ENV: [prod3]
+
+steps:
+  - name: deploy_websitemap
+    image: debian:trixie-slim
+    environment:
+      SERVICE: websitemap
+      HELM_CHART: website-map
+      FQDN: map.nycmesh.net
+
+      # To allow the agent to log into kube and deploy.
+      WOODPECKER_KEYCLOAK_CLIENT_SECRET:
+        from_secret: WOODPECKER_KEYCLOAK_CLIENT_SECRET
+
+      KUBE_MGR_IP:
+        from_secret: ${ENV}_MGR_IP
+      KUBE_CLUSTER_CA_DATA:
+        from_secret: ${ENV}_CLUSTER_CA_DATA
+    commands:
+      # Install helm, kubectl, kubelogin-oidc, and configure kube auth
+      - bash scripts/woodpecker_configure_kubectl_install_helm.sh
+
+      # No secrets are passed here. The GitHub App credentials come from OpenBao
+      # (kv/<ENV>/website-map) via the agent injector, and the ServiceAccount
+      # is what the injector authenticates with. Bootstrap the KV path, policy
+      # and Kubernetes-auth role once with:
+      #   scripts/openbao_bootstrap_website_map.sh prod3 websitemap
+      - helm --namespace $${SERVICE} upgrade --install $${HELM_CHART} ./$${HELM_CHART} \
+          --create-namespace \
+          -f $${HELM_CHART}/values.yaml \
+          --set app_namespace="$${SERVICE}" \
+          --set fqdn="$${FQDN}" \
+          --set openbao.role=${ENV}-website-map

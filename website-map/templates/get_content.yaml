@@ -11,9 +11,15 @@ data:
     import requests
     import os
 
-    pem = "/secrets/gh"
-    client_id = os.environ["GH_CLIENT_ID"]
-    install_id = os.environ["GH_INSTALL_ID"]
+    # Rendered by the OpenBao agent injector into an ephemeral volume.
+    pem = os.environ.get("GH_SECRET_FILE", "/vault/secrets/github_secret")
+
+    def read_secret(path):
+        with open(path) as fd:
+            return fd.read().strip()
+
+    client_id = read_secret(os.environ.get("GH_CLIENT_ID_FILE", "/vault/secrets/github_client_id"))
+    install_id = read_secret(os.environ.get("GH_INSTALL_ID_FILE", "/vault/secrets/github_install_id"))
     owner = "nycmeshnet"
     repo = "nycmesh.net"
     branch = "master"
