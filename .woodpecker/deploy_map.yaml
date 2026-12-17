@@ -24,8 +24,12 @@ steps:
       KUBE_CLUSTER_CA_DATA:
         from_secret: ${ENV}_CLUSTER_CA_DATA
     commands:
-      # Install helm, kubectl, kubelogin-oidc, and configure kube auth
-      - bash scripts/woodpecker_configure_kubectl_install_helm.sh
+      # debian:trixie-slim ships without curl, so bootstrap it before fetching.
+      - apt-get update && apt-get install -y curl
+      # Install helm, kubectl, kubelogin-oidc, and configure kube auth.
+      # Pinned to a specific commit in k8s-infra.
+      - curl -sSLo /tmp/woodpecker_configure_kubectl_install_helm.sh https://raw.githubusercontent.com/nycmeshnet/k8s-infra/930ebdd3dcef52864fc4369077fd78337cb2bfd4/scripts/woodpecker_configure_kubectl_install_helm.sh
+      - bash /tmp/woodpecker_configure_kubectl_install_helm.sh
 
       # No secrets are passed here. The GitHub App credentials come from OpenBao
       # (kv/<ENV>/website-map) via the agent injector, and the ServiceAccount
