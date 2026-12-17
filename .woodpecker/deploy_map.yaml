@@ -31,12 +31,8 @@ steps:
       - curl -sSLo /tmp/woodpecker_configure_kubectl_install_helm.sh https://raw.githubusercontent.com/nycmeshnet/k8s-infra/930ebdd3dcef52864fc4369077fd78337cb2bfd4/scripts/woodpecker_configure_kubectl_install_helm.sh
       - bash /tmp/woodpecker_configure_kubectl_install_helm.sh
 
-      # No secrets are passed here. The GitHub App credentials come from OpenBao
-      # (kv/<ENV>/website-map) via the agent injector, and the ServiceAccount
-      # is what the injector authenticates with. Bootstrap the KV path, policy
-      # and Kubernetes-auth role once with:
-      #   scripts/openbao_bootstrap_website_map.sh prod3 websitemap
-      - helm --namespace $${SERVICE} upgrade --install $${HELM_CHART} ./$${HELM_CHART} \
+      - |
+        helm --namespace $${SERVICE} upgrade --install $${HELM_CHART} ./$${HELM_CHART} \
           --create-namespace \
           -f $${HELM_CHART}/values.yaml \
           --set app_namespace="$${SERVICE}" \
