@@ -1,3 +1,8 @@
+# Namespace the chart is deployed into, and the host the ingress serves.
+# Woodpecker overrides these with --set.
+app_namespace: websitemap
+fqdn: map.nycmesh.net
+
 backend:
   replicaCount: 1
   image:
@@ -22,8 +27,41 @@ cron:
     # tag: "3.13-alpine3.21"
     digest: sha256:f80206d96683c1b27cd522dc300f791a48362b895ad5c0bdd26f78f853c76fa5
 
-imageCredentials:
-  registry: docker.io
+# Secrets live in OpenBao (bao.mesh.nycmesh.net). The agent injector already
+# running in the cluster renders each secret into an ephemeral volume at
+# /vault/secrets/<name> before the containers start, so nothing secret is ever
+# in git, in CI, or in a Kubernetes Secret. Bootstrap the KV path, policy and
+# Kubernetes-auth role with scripts/openbao_bootstrap_website_map.sh.
+openbao:
+  enabled: true
+  # OpenBao Kubernetes-auth role bound to this chart's ServiceAccount.
+  role: prod3-website-map
+  # KV v2 path the agent reads. OpenBao's kv2 API path is <mount>/data/<path>.
+  secretPath: kv/data/prod3/website-map
+  # The injector mounts its shared emptyDir here in every container.
+  secretVolumePath: /vault/secrets
+  # name -> consul-template rendering the raw value to a file of that name.
+  # These are consumed by the agent, not by Helm, so the {{ }} blocks are safe.
+  secrets:
+    github_client_id: |
+      {{- with secret "kv/data/prod3/website-map" -}}
+      {{ .Data.data.github_client_id }}
+      {{- end }}
+    github_install_id: |
+      {{- with secret "kv/data/prod3/website-map" -}}
+      {{ .Data.data.github_install_id }}
+      {{- end }}
+    github_secret: |
+      {{- with secret "kv/data/prod3/website-map" -}}
+      {{ .Data.data.github_secret }}
+      {{- end }}
+
+serviceAccount:
+  create: true
+  automount: true
+  annotations: {}
+  # Set explicitly: the OpenBao Kubernetes-auth role is bound to this name.
+  name: "website-map"
 
 pvc_name: "website-map-data"
 pvc_size: "1Gi"
