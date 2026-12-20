@@ -12,10 +12,24 @@ spec:
       {{- include "website-map.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.podAnnotations }}
       annotations:
+        {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- end }}
+        {{- if .Values.openbao.enabled }}
+        # OpenBao agent injector: render each secret from the KV path into an
+        # ephemeral volume at secretVolumePath before the containers start.
+        vault.hashicorp.com/agent-inject: "true"
+        vault.hashicorp.com/role: {{ .Values.openbao.role | quote }}
+        vault.hashicorp.com/secret-volume-path: {{ .Values.openbao.secretVolumePath | quote }}
+        {{- range $name, $template := .Values.openbao.secrets }}
+        vault.hashicorp.com/agent-inject-secret-{{ $name }}: {{ $.Values.openbao.secretPath | quote }}
+        vault.hashicorp.com/agent-inject-file-{{ $name }}: {{ $name }}
+        vault.hashicorp.com/agent-inject-perms-{{ $name }}: "0600"
+        vault.hashicorp.com/agent-inject-template-{{ $name }}: |
+          {{- $template | nindent 10 }}
+        {{- end }}
+        {{- end }}
       labels:
         app: backend
         {{- include "website-map.labels" . | nindent 8 }}
@@ -23,11 +37,12 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
+      serviceAccountName: {{ include "website-map.serviceAccountName" . }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
-      {{- if .Values.imageCredentials }}
+      {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
-        - name: pull-secret
+        {{- toYaml . | nindent 8 }}
       {{- end }}
       containers:
         - name: {{ .Chart.Name }}-backend
@@ -80,16 +95,14 @@ spec:
           restartPolicy: Always
           command: ['sh', '/map.entrypoint.sh']
           env:
-            - name: GH_CLIENT_ID
-              valueFrom:
-                secretKeyRef:
-                  name: website-map-secrets
-                  key: github-client-id
-            - name: GH_INSTALL_ID
-              valueFrom:
-                secretKeyRef:
-                  name: website-map-secrets
-                  key: github-install-id
+            # Paths of the files the OpenBao agent renders; get_content.py reads
+            # these instead of embedding the values.
+            - name: GH_CLIENT_ID_FILE
+              value: "{{ .Values.openbao.secretVolumePath }}/github_client_id"
+            - name: GH_INSTALL_ID_FILE
+              value: "{{ .Values.openbao.secretVolumePath }}/github_install_id"
+            - name: GH_SECRET_FILE
+              value: "{{ .Values.openbao.secretVolumePath }}/github_secret"
             - name: BUILD_MAP
               value: "true"
           volumeMounts:
@@ -110,10 +123,6 @@ spec:
             - name: map-update
               mountPath: /map.update.sh
               subPath: map.update.sh
-              readOnly: true
-            - mountPath: "/secrets/gh"
-              subPath: github-secret
-              name: github-secret
               readOnly: true
       volumes:
         - name: content-vol
@@ -149,12 +158,6 @@ spec:
             items:
               - key: get_content.py
                 path: get_content.py
-        - name: github-secret
-          secret:
-            secretName: website-map-secrets
-            items:
-              - key: github-secret
-                path: github-secret
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
